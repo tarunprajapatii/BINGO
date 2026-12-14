@@ -126,7 +126,7 @@ function render(){
   if(host&&lobby){
     const sizeOpts=[5,6,7,8,9,10].map(v=>`<option value="${v}" ${sz==v?'selected':''}>${v}×${v}</option>`).join('');
     h+=`<div class="card"><label class="mut">Grid size<select id="size">${sizeOpts}</select></label>`+
-      `<label class="mut">Lines needed to win<select id="need"><option value="1" ${ns==1?'selected':''}>1 line</option><option value="${size}" ${ns==size?'selected':''}>${size} lines (classic BINGO)</option></select></label>`+
+      `<label class="mut">Lines needed to win<select id="need"><option value="1" ${ns==1?'selected':''}>1 line</option><option value="5" ${ns==5?'selected':''}>5 lines (default)</option></select></label>`+
       `<button class="p" data-a="start" style="width:100%" ${ids.length<2?'disabled':''}>${ids.length<2?'Waiting for 2+ players':'Start game'}</button></div>`;
   }
   else if(lobby)h+=`<p class="mut" style="text-align:center">Waiting for the host to start…</p>`;
@@ -136,7 +136,7 @@ function render(){
 }
 $('#game').addEventListener('change',e=>{
   if(e.target.id==='need')needSel=+e.target.value;
-  if(e.target.id==='size'){sizeSel=+e.target.value;needSel=null;post({action:'size',size:sizeSel});}
+  if(e.target.id==='size'){sizeSel=+e.target.value;post({action:'size',size:sizeSel});}
 });
 $('#game').addEventListener('click',async e=>{
   const el=e.target.closest('[data-a]');if(!el||!S)return;

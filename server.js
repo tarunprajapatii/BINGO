@@ -98,7 +98,7 @@ function act(b) {
     const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code;
     do { code = Array.from({ length: 5 }, () => A[Math.floor(Math.random() * A.length)]).join(''); } while (rooms[code]);
     rooms[code] = {
-      code, host: pid, status: 'lobby', called: [], winners: [], need: 1, size: MIN_SIZE, order: [], turn: 0, t: Date.now(),
+      code, host: pid, status: 'lobby', called: [], winners: [], need: 5, size: MIN_SIZE, order: [], turn: 0, t: Date.now(),
       players: { [pid]: { name, board: shuffle(MIN_SIZE), streams: new Set() } },
     };
     saveDB();
@@ -129,13 +129,12 @@ function act(b) {
     const sz = Number(b.size);
     if (!validSize(sz)) return { error: `Grid size must be ${MIN_SIZE}, ${MIN_SIZE + SIZE_STEP}, ${MIN_SIZE + 2 * SIZE_STEP}... up to ${MAX_SIZE}.` };
     r.size = sz;
-    r.need = r.need === 1 ? 1 : sz; // keep "1 line" vs "classic/full" choice meaningful at the new size
     for (const p of Object.values(r.players)) p.board = shuffle(sz);
-  } else if (action === 'need' && lobby && r.host === pid) r.need = Number(b.need) === r.size ? r.size : 1;
+  } else if (action === 'need' && lobby && r.host === pid) r.need = Number(b.need) === 5 ? 5 : 1;
   else if (action === 'start' && lobby && r.host === pid) {
     const n = Object.keys(r.players).length;
     if (n < 2) return { error: 'Need at least 2 players.' };
-    r.need = Number(b.need) === r.size ? r.size : 1; r.status = 'playing'; r.called = []; r.winners = []; r.turn = 0;
+    r.need = Number(b.need) === 5 ? 5 : 1; r.status = 'playing'; r.called = []; r.winners = []; r.turn = 0;
     r.order = [r.host, ...Object.keys(r.players).filter(k => k !== r.host)];
   } else if (action === 'pick' && r.status === 'playing') {
     const n = b.n;
@@ -323,7 +322,7 @@ function render(){
   if(host&&lobby){
     const sizeOpts=[5,6,7,8,9,10].map(v=>`<option value="${v}" ${sz==v?'selected':''}>${v}×${v}</option>`).join('');
     h+=`<div class="card"><label class="mut">Grid size<select id="size">${sizeOpts}</select></label>`+
-      `<label class="mut">Lines needed to win<select id="need"><option value="1" ${ns==1?'selected':''}>1 line</option><option value="${size}" ${ns==size?'selected':''}>${size} lines (classic BINGO)</option></select></label>`+
+      `<label class="mut">Lines needed to win<select id="need"><option value="1" ${ns==1?'selected':''}>1 line</option><option value="5" ${ns==5?'selected':''}>5 lines (default)</option></select></label>`+
       `<button class="p" data-a="start" style="width:100%" ${ids.length<2?'disabled':''}>${ids.length<2?'Waiting for 2+ players':'Start game'}</button></div>`;
   }
   else if(lobby)h+=`<p class="mut" style="text-align:center">Waiting for the host to start…</p>`;
@@ -333,7 +332,7 @@ function render(){
 }
 $('#game').addEventListener('change',e=>{
   if(e.target.id==='need')needSel=+e.target.value;
-  if(e.target.id==='size'){sizeSel=+e.target.value;needSel=null;post({action:'size',size:sizeSel});}
+  if(e.target.id==='size'){sizeSel=+e.target.value;post({action:'size',size:sizeSel});}
 });
 $('#game').addEventListener('click',async e=>{
   const el=e.target.closest('[data-a]');if(!el||!S)return;
