@@ -46,7 +46,7 @@ loadDB();
 // Board / line helpers - now size-aware (any N where N is a multiple of 5,
 // minimum 5), instead of a hardcoded 5x5.
 // ---------------------------------------------------------------------------
-const MIN_SIZE = 5, MAX_SIZE = 25, SIZE_STEP = 5;
+const MIN_SIZE = 5, MAX_SIZE = 10, SIZE_STEP = 1;
 const linesCache = {};
 function linesFor(size) {
   if (linesCache[size]) return linesCache[size];
