@@ -68,12 +68,12 @@ function shuffle(size) {
   return a;
 }
 function validSize(n) { return Number.isInteger(n) && n >= MIN_SIZE && n <= MAX_SIZE && n % SIZE_STEP === 0; }
-function validNeed(n) { return Number.isInteger(n) && n >= 1 && n <= 5; }
+function validNeed(n) { return Number.isInteger(n) && n >= 1 && n <= 10; }
 function view(r, pid) {
   return {
     code: r.code, host: r.host, status: r.status, called: r.called, winners: r.winners, need: r.need, size: r.size,
     order: r.order, turn: r.turn, board: r.players[pid].board,
-    players: Object.entries(r.players).map(([id, p]) => ({ id, name: p.name, lines: lines(p.board, r.called, r.size) })),
+    players: Object.entries(r.players).map(([id, p]) => ({ id, name: p.name })),
   };
 }
 function push(r) {
@@ -152,6 +152,27 @@ function act(b) {
     }
   } else if (action === 'again' && r.status === 'finished' && r.host === pid) {
     r.status = 'lobby'; r.called = []; r.winners = []; r.winnerIds = [];
+  } else if (action === 'leave') {
+    if (r.host === pid) {
+      // Host leaves: disband room
+      delete rooms[r.code];
+      saveDB();
+      return { ok: true, left: true };
+    } else {
+      // Regular player leaves
+      delete r.players[pid];
+      if (r.status === 'playing' && r.order.includes(pid)) {
+        // Remove from turn order
+        r.order = r.order.filter(id => id !== pid);
+        if (r.turn >= r.order.length) r.turn = 0;
+      }
+      if (r.winnerIds.includes(pid)) {
+        r.winnerIds = r.winnerIds.filter(id => id !== pid);
+        r.winners = r.winners.filter((_, i) => r.winnerIds[i] !== undefined);
+      }
+      push(r);
+      return { ok: true, left: true };
+    }
   } else return { error: 'Not allowed now.' };
   push(r);
   return { ok: true };
@@ -241,10 +262,11 @@ button:disabled{opacity:.45;cursor:default}
 <div id="home" class="card">
   <label>Your name<input id="nm" maxlength="14" placeholder="e.g. Aman"></label>
   <button class="p" id="mk" style="width:100%">Create room</button>
-  <p class="mut" style="text-align:center;margin:12px 0 4px">or join a friend’s room</p>
+  <p class="mut" style="text-align:center;margin:12px 0 4px">or join a friend's room</p>
   <div class="row"><input id="cd" maxlength="5" placeholder="Room code" style="text-transform:uppercase;margin:0"><button id="jn">Join</button></div>
   <div class="err" id="msg"></div>
 </div>
+<div id="exitBtn" class="card" hidden style="position:fixed;top:14px;left:14px;z-index:1000;padding:8px 12px;max-width:200px"><button data-a="leave" style="width:100%">⬅ Exit Room</button></div>
 <div id="game" hidden></div>
 </main>
 <script>
@@ -305,6 +327,8 @@ function render(){
   const mine=done(S.board,c,size),wc=new Set(mine.flat());
   const turnId=S.order[S.turn],myTurn=S.status==='playing'&&turnId===pid;
   $('#subline').textContent=`2 to 10 players · ${size}×${size} board · numbers 1 to ${size*size}`;
+  // Show exit button when in a room
+  $('#exitBtn').hidden = false;
   let h=`<div class="bar"><span>Room <span class="code">${esc(S.code)}</span></span><span class="mut">${esc(me.name)}${host?' · host':''}</span></div>`;
   if(fin)h+=`<div class="win">🎉 We have a winner!<span class="place">${S.winners.map((w,i)=>(i===0?'🏆 ':(i+1)+'. ')+esc(w)).join(' &nbsp;·&nbsp; ')}</span></div>`;
   if(!lobby){
@@ -320,13 +344,15 @@ function render(){
   const ns=needSel||S.need,sz=sizeSel||size;
   if(host&&lobby){
     const sizeOpts=[5,6,7,8,9,10].map(v=>`<option value="${v}" ${sz==v?'selected':''}>${v}×${v}</option>`).join('');
+    // Lines needed to win: 1 to 10, default 5
     h+=`<div class="card"><label class="mut">Grid size<select id="size">${sizeOpts}</select></label>`+
-      `<label class="mut">Lines needed to win<select id="need">${[1,2,3,4,5].map(v=>`<option value="${v}" ${ns==v?'selected':''}>${v} ${v===1?'line':`lines${v===5?' (default)':''}`}</option>`).join('')}</select></label>`+
+      `<label class="mut">Lines needed to win<select id="need">${[1,2,3,4,5,6,7,8,9,10].map(v=>`<option value="${v}" ${ns==v?'selected':''}>${v} ${v===1?'line':'lines'}${v===5?' (default)':''}</option>`).join('')}</select></label>`+
       `<button class="p" data-a="start" style="width:100%" ${ids.length<2?'disabled':''}>${ids.length<2?'Waiting for 2+ players':'Start game'}</button></div>`;
   }
   else if(lobby)h+=`<p class="mut" style="text-align:center">Waiting for the host to start…</p>`;
   if(host&&fin)h+=`<button class="p" data-a="again" style="width:100%;margin-bottom:12px">Play again</button>`;
-  h+=`<div class="card"><b>Players (${ids.length}/10)</b>`+ids.map(p=>`<div class="pl"><span>${esc(p.name)}${p.id===S.host?' 👑':''}${p.id===pid?' (you)':''}${S.status==='playing'&&p.id===turnId?' ▶':''}</span><span class="mut">${lobby?'':p.lines+'/'+S.need}</span></div>`).join('')+`</div>`;
+  // Players list: show only names, not individual line counts. Show "Lines to win: X" once.
+  h+=`<div class="card"><b>Players (${ids.length}/10) · Lines to win: ${S.need}</b>`+ids.map(p=>`<div class="pl"><span>${esc(p.name)}${p.id===S.host?' 👑':''}${p.id===pid?' (you)':''}${S.status==='playing'&&p.id===turnId?' ▶':''}</span></div>`).join('')+`</div>`;
   $('#game').innerHTML=h;
 }
 $('#game').addEventListener('change',e=>{
@@ -343,6 +369,10 @@ $('#game').addEventListener('click',async e=>{
   else if(a==='shuffle'){sel=null;await post({action:'shuffle'})}
   else if(a==='start'){await post({action:'start',need:needSel||S.need})}
   else if(a==='again'){await post({action:'again'})}
+  else if(a==='leave'){
+    const r=await post({action:'leave'});
+    if(r.left){code=null;try{sessionStorage.removeItem('bc')}catch(e){}location.reload()}
+  }
 });
 </script>
 </body>
