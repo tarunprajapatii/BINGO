@@ -131,7 +131,7 @@ function render(){
   }
   else if(lobby)h+=`<p class="mut" style="text-align:center">Waiting for the host to start…</p>`;
   if(host&&fin)h+=`<button class="p" data-a="again" style="width:100%;margin-bottom:12px">Play again</button>`;
-  h+=`<div class="card"><b>Players (${ids.length}/10)</b>`+ids.map(p=>`<div class="pl"><span>${esc(p.name)}${p.id===S.host?' 👑':''}${p.id===pid?' (you)':''}${S.status==='playing'&&p.id===turnId?' ▶':''}</span><span class="mut">${lobby?'':p.lines+' lines'}</span></div>`).join('')+`</div>`;
+  h+=`<div class="card"><b>Players (${ids.length}/10)</b>`+ids.map(p=>`<div class="pl"><span>${esc(p.name)}${p.id===S.host?' 👑':''}${p.id===pid?' (you)':''}${S.status==='playing'&&p.id===turnId?' ▶':''}</span><span class="mut">${lobby?'':p.lines+'/'+linesFor(size).length}</span></div>`).join('')+`</div>`;
   $('#game').innerHTML=h;
 }
 $('#game').addEventListener('change',e=>{
