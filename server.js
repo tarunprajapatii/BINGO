@@ -266,7 +266,7 @@ button:disabled{opacity:.45;cursor:default}
   <div class="row"><input id="cd" maxlength="5" placeholder="Room code" style="text-transform:uppercase;margin:0"><button id="jn">Join</button></div>
   <div class="err" id="msg"></div>
 </div>
-<div id="exitBtn" class="card" hidden style="position:fixed;top:14px;left:14px;z-index:1000;padding:8px 12px;max-width:200px"><button data-a="leave" style="width:100%">⬅ Exit Room</button></div>
+<div id="exitBtn" class="card" hidden style="position:fixed;top:14px;left:14px;z-index:1000;padding:8px 12px;max-width:100px"><button data-a="leave" style="width:100%">⬅ Exit</button></div>
 <div id="game" hidden></div>
 </main>
 <script>
