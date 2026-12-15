@@ -22,6 +22,7 @@ function loadDB() {
       rooms[code] = {
         ...r,
         size: r.size || 5,
+        winnerIds: r.winnerIds || [],
         players: Object.fromEntries(Object.entries(r.players || {}).map(([id, p]) => [id, { ...p, streams: new Set() }])),
       };
     }
@@ -31,7 +32,7 @@ function saveDBNow() {
   const out = {};
   for (const [code, r] of Object.entries(rooms)) {
     out[code] = {
-      code: r.code, host: r.host, status: r.status, called: r.called, winners: r.winners,
+      code: r.code, host: r.host, status: r.status, called: r.called, winners: r.winners, winnerIds: r.winnerIds,
       need: r.need, size: r.size, order: r.order, turn: r.turn, t: r.t,
       players: Object.fromEntries(Object.entries(r.players).map(([id, p]) => [id, { name: p.name, board: p.board }])),
     };
@@ -67,13 +68,7 @@ function shuffle(size) {
   return a;
 }
 function validSize(n) { return Number.isInteger(n) && n >= MIN_SIZE && n <= MAX_SIZE && n % SIZE_STEP === 0; }
-// Which call (index into r.called) first gave this player enough lines to win -
-// used to rank simultaneous finishers by who actually got there first.
-function completionIndex(board, called, need, size) {
-  for (let i = 0; i < called.length; i++) if (lines(board, called.slice(0, i + 1), size) >= need) return i;
-  return called.length - 1;
-}
-
+function validNeed(n) { return Number.isInteger(n) && n >= 1 && n <= 5; }
 function view(r, pid) {
   return {
     code: r.code, host: r.host, status: r.status, called: r.called, winners: r.winners, need: r.need, size: r.size,
@@ -98,7 +93,7 @@ function act(b) {
     const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code;
     do { code = Array.from({ length: 5 }, () => A[Math.floor(Math.random() * A.length)]).join(''); } while (rooms[code]);
     rooms[code] = {
-      code, host: pid, status: 'lobby', called: [], winners: [], need: 5, size: MIN_SIZE, order: [], turn: 0, t: Date.now(),
+      code, host: pid, status: 'lobby', called: [], winners: [], winnerIds: [], need: 5, size: MIN_SIZE, order: [], turn: 0, t: Date.now(),
       players: { [pid]: { name, board: shuffle(MIN_SIZE), streams: new Set() } },
     };
     saveDB();
@@ -130,29 +125,33 @@ function act(b) {
     if (!validSize(sz)) return { error: `Grid size must be ${MIN_SIZE}, ${MIN_SIZE + SIZE_STEP}, ${MIN_SIZE + 2 * SIZE_STEP}... up to ${MAX_SIZE}.` };
     r.size = sz;
     for (const p of Object.values(r.players)) p.board = shuffle(sz);
-  } else if (action === 'need' && lobby && r.host === pid) r.need = Number(b.need) === 5 ? 5 : 1;
+  } else if (action === 'need' && lobby && r.host === pid) {
+    const need = Number(b.need);
+    if (!validNeed(need)) return { error: 'Lines needed to win must be between 1 and 5.' };
+    r.need = need;
+  }
   else if (action === 'start' && lobby && r.host === pid) {
     const n = Object.keys(r.players).length;
     if (n < 2) return { error: 'Need at least 2 players.' };
-    r.need = Number(b.need) === 5 ? 5 : 1; r.status = 'playing'; r.called = []; r.winners = []; r.turn = 0;
+    const need = Number(b.need);
+    r.need = validNeed(need) ? need : 5; r.status = 'playing'; r.called = []; r.winners = []; r.winnerIds = []; r.turn = 0;
     r.order = [r.host, ...Object.keys(r.players).filter(k => k !== r.host)];
   } else if (action === 'pick' && r.status === 'playing') {
     const n = b.n;
     if (r.order[r.turn] !== pid) return { error: 'Not your turn.' };
     if (!Number.isInteger(n) || n < 1 || n > r.size * r.size || r.called.includes(n)) return { error: 'Invalid number.' };
-    r.called.push(n); r.turn = (r.turn + 1) % r.order.length;
-    // Requirement: whoever actually completed their lines/bingo FIRST (by call
-    // order), not just whoever happens to be listed first, is ranked 1st.
-    const finishers = Object.values(r.players).filter(p => lines(p.board, r.called, r.size) >= r.need);
-    if (finishers.length) {
+    const playerId = r.order[r.turn];
+    r.called.push(n);
+    r.turn = (r.turn + 1) % r.order.length;
+    if (!r.winnerIds.includes(playerId) && lines(me.board, r.called, r.size) >= r.need) {
+      r.winnerIds.push(playerId);
+      r.winners.push(me.name);
+    }
+    if (r.winnerIds.length >= 3 || r.winnerIds.length === Object.keys(r.players).length || r.called.length === r.size * r.size) {
       r.status = 'finished';
-      r.winners = finishers
-        .map(p => ({ name: p.name, idx: completionIndex(p.board, r.called, r.need, r.size) }))
-        .sort((x, y) => x.idx - y.idx)
-        .map(x => x.name);
     }
   } else if (action === 'again' && r.status === 'finished' && r.host === pid) {
-    r.status = 'lobby'; r.called = []; r.winners = [];
+    r.status = 'lobby'; r.called = []; r.winners = []; r.winnerIds = [];
   } else return { error: 'Not allowed now.' };
   push(r);
   return { ok: true };
@@ -322,12 +321,12 @@ function render(){
   if(host&&lobby){
     const sizeOpts=[5,6,7,8,9,10].map(v=>`<option value="${v}" ${sz==v?'selected':''}>${v}×${v}</option>`).join('');
     h+=`<div class="card"><label class="mut">Grid size<select id="size">${sizeOpts}</select></label>`+
-      `<label class="mut">Lines needed to win<select id="need"><option value="1" ${ns==1?'selected':''}>1 line</option><option value="5" ${ns==5?'selected':''}>5 lines (default)</option></select></label>`+
+      `<label class="mut">Lines needed to win<select id="need">${[1,2,3,4,5].map(v=>`<option value="${v}" ${ns==v?'selected':''}>${v} ${v===1?'line':`lines${v===5?' (default)':''}`}</option>`).join('')}</select></label>`+
       `<button class="p" data-a="start" style="width:100%" ${ids.length<2?'disabled':''}>${ids.length<2?'Waiting for 2+ players':'Start game'}</button></div>`;
   }
   else if(lobby)h+=`<p class="mut" style="text-align:center">Waiting for the host to start…</p>`;
   if(host&&fin)h+=`<button class="p" data-a="again" style="width:100%;margin-bottom:12px">Play again</button>`;
-  h+=`<div class="card"><b>Players (${ids.length}/10)</b>`+ids.map(p=>`<div class="pl"><span>${esc(p.name)}${p.id===S.host?' 👑':''}${p.id===pid?' (you)':''}${S.status==='playing'&&p.id===turnId?' ▶':''}</span><span class="mut">${lobby?'':p.lines+' lines'}</span></div>`).join('')+`</div>`;
+  h+=`<div class="card"><b>Players (${ids.length}/10)</b>`+ids.map(p=>`<div class="pl"><span>${esc(p.name)}${p.id===S.host?' 👑':''}${p.id===pid?' (you)':''}${S.status==='playing'&&p.id===turnId?' ▶':''}</span><span class="mut">${lobby?'':p.lines+'/'+S.need}</span></div>`).join('')+`</div>`;
   $('#game').innerHTML=h;
 }
 $('#game').addEventListener('change',e=>{

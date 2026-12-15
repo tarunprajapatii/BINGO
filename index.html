@@ -126,12 +126,12 @@ function render(){
   if(host&&lobby){
     const sizeOpts=[5,6,7,8,9,10].map(v=>`<option value="${v}" ${sz==v?'selected':''}>${v}×${v}</option>`).join('');
     h+=`<div class="card"><label class="mut">Grid size<select id="size">${sizeOpts}</select></label>`+
-      `<label class="mut">Lines needed to win<select id="need"><option value="1" ${ns==1?'selected':''}>1 line</option><option value="5" ${ns==5?'selected':''}>5 lines (default)</option></select></label>`+
+      `<label class="mut">Lines needed to win<select id="need">${[1,2,3,4,5].map(v=>`<option value="${v}" ${ns==v?'selected':''}>${v} ${v===1?'line':`lines${v===5?' (default)':''}`}</option>`).join('')}</select></label>`+
       `<button class="p" data-a="start" style="width:100%" ${ids.length<2?'disabled':''}>${ids.length<2?'Waiting for 2+ players':'Start game'}</button></div>`;
   }
   else if(lobby)h+=`<p class="mut" style="text-align:center">Waiting for the host to start…</p>`;
   if(host&&fin)h+=`<button class="p" data-a="again" style="width:100%;margin-bottom:12px">Play again</button>`;
-  h+=`<div class="card"><b>Players (${ids.length}/10)</b>`+ids.map(p=>`<div class="pl"><span>${esc(p.name)}${p.id===S.host?' 👑':''}${p.id===pid?' (you)':''}${S.status==='playing'&&p.id===turnId?' ▶':''}</span><span class="mut">${lobby?'':p.lines+' lines'}</span></div>`).join('')+`</div>`;
+  h+=`<div class="card"><b>Players (${ids.length}/10)</b>`+ids.map(p=>`<div class="pl"><span>${esc(p.name)}${p.id===S.host?' 👑':''}${p.id===pid?' (you)':''}${S.status==='playing'&&p.id===turnId?' ▶':''}</span><span class="mut">${lobby?'':p.lines+'/'+S.need}</span></div>`).join('')+`</div>`;
   $('#game').innerHTML=h;
 }
 $('#game').addEventListener('change',e=>{
