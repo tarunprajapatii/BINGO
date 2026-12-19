@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Number Bingo - Play Preview</title>
+<meta name="claude:search" content="Playable single-screen preview of a multiplayer number bingo game. You play against three bots on a 5x5 board of numbers 1 to 25: shuffle or swap your board, start, take turns picking numbers, and finish with a podium, trophies and confetti cheer.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f4ee;--card:#fff;--ink:#1d1d1b;--mut:#6b6a63;--line:#dcd8cc;--acc:#d9480f;--accink:#fff;--mark:#2f9e44;--markink:#fff;--win:#f59f00}
+@media (prefers-color-scheme:dark){:root{--bg:#17171a;--card:#222226;--ink:#f2f0ea;--mut:#a09f98;--line:#3a3a40;--acc:#ff7a3d;--accink:#17171a;--mark:#37b24d;--markink:#0b1a0e;--win:#fcc419}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:460px;margin:0 auto;padding:16px}
+h1{font-size:1.6rem;margin:8px 0 2px}.sub{color:var(--mut);margin:0 0 16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+input,select{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit;margin:4px 0 10px}
+button{font:inherit;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.p{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.code{font:700 1.5rem ui-monospace,Menlo,monospace;letter-spacing:.18em;color:var(--acc)}
+.bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:10px 0}
+.cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:1.35rem;font-weight:700;border-radius:10px;border:2px solid var(--line);background:var(--bg);user-select:none}
+.cell.m{background:var(--mark);color:var(--markink);border-color:var(--mark)}
+.cell.w{border-color:var(--win);box-shadow:0 0 0 2px var(--win)}
+.cell.s{border-color:var(--acc);background:var(--card)}
+.cell.t{cursor:pointer}
+.big{font-size:3.2rem;font-weight:800;text-align:center;color:var(--acc);line-height:1}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:.85rem}
+.pl{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)}.pl:last-child{border:0}
+.win{background:var(--win);color:#1d1d1b;border-radius:12px;padding:12px;text-align:center;font-weight:700;margin-bottom:12px}
+.err{color:var(--acc);min-height:1.3em;margin:4px 0}.mut{color:var(--mut);font-size:.9rem}
+.cell.u{border-style:dashed;border-color:var(--acc);color:var(--acc)}
+.pod{display:flex;align-items:flex-end;justify-content:center;gap:8px;margin:14px 0}
+.pd{flex:1;text-align:center;border-radius:12px 12px 0 0;padding:8px 4px;background:var(--bg);border:1px solid var(--line)}
+.pd.r1{min-height:140px;border-color:var(--win);box-shadow:0 0 0 2px var(--win)}.pd.r2{min-height:108px}.pd.r3{min-height:84px}
+.tr{font-size:2.3rem;line-height:1.1}.nm{font-weight:700;word-break:break-word}
+.cf{position:fixed;top:-14px;width:8px;height:13px;z-index:99;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(108vh) rotate(720deg)}}
+</style>
+</head>
+<body>
+<main>
+<h1>Number Bingo</h1>
+<p class="sub">Play preview: you vs 3 bots (no server, one screen)</p>
+<div id="home" class="card">
+  <label>Your name<input id="nm" maxlength="14" placeholder="e.g. Aman"></label>
+  <button class="p" id="mk" style="width:100%">Create room</button>
+  <p class="mut" style="text-align:center;margin:12px 0 4px">or join a friend’s room</p>
+  <div class="row"><input id="cd" maxlength="5" placeholder="Room code" style="text-transform:uppercase;margin:0"><button id="jn">Join room</button></div>
+  <div class="err" id="err"></div>
+  <p class="mut" style="margin:0">Preview: any 5-letter code works, and Riya, Kabir and Neha (bots) are already in the room.</p>
+</div>
+<div id="game" hidden></div>
+</main>
+<script>
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LINES=[];for(let i=0;i<5;i++){LINES.push([0,1,2,3,4].map(j=>i*5+j),[0,1,2,3,4].map(j=>j*5+i))}
+LINES.push([0,6,12,18,24],[4,8,12,16,20]);
+const done=(b,c)=>LINES.filter(l=>l.every(i=>c.includes(b[i])));
+const shuffle=()=>{const a=Array.from({length:25},(_,i)=>i+1);for(let i=24;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let R,sel=null,timer=null;
+function fresh(){R={status:'lobby',called:[],winners:[],turn:0,need:1,players:['You','Riya','Kabir','Neha'].map((n,i)=>({id:i,name:n,board:shuffle()}))}}
+function cheer(){
+  for(let i=0;i<70;i++){const d=document.createElement('div');d.className='cf';d.style.left=Math.random()*100+'vw';d.style.background=['#f59f00','#d9480f','#2f9e44','#1c7ed6','#e64980'][i%5];d.style.animationDuration=(2+Math.random()*2.5)+'s';d.style.animationDelay=Math.random()*.8+'s';document.body.appendChild(d);setTimeout(()=>d.remove(),5800)}
+  try{const ac=new (window.AudioContext||window.webkitAudioContext)();[523,659,784,1047,784,1047].forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=f;o.connect(g);g.connect(ac.destination);const t=ac.currentTime+i*.14;g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+.4);o.start(t);o.stop(t+.45)})}catch(e){}
+}
+const rank=()=>{const a=R.players.map(p=>({id:p.id,name:p.name,lines:done(p.board,R.called).length})).sort((x,y)=>y.lines-x.lines);a.forEach((p,i)=>p.rank=i&&p.lines===a[i-1].lines?a[i-1].rank:i+1);return a};
+function pick(i,n){
+  R.called.push(n);
+  const w=R.players.filter(p=>done(p.board,R.called).length>=R.need).map(p=>p.name);
+  if(w.length||R.called.length===25){R.status='finished';R.winners=w;cheer()}else R.turn=(R.turn+1)%4;
+  render();
+}
+function render(){
+  clearTimeout(timer);
+  const c=R.called,lobby=R.status==='lobby',fin=R.status==='finished',me=R.players[0];
+  const wc=new Set(done(me.board,c).flat()),myTurn=R.status==='playing'&&R.turn===0;
+  let h=`<div class="bar"><span>Room <span class="code">${esc(code)}</span></span><span class="mut">${esc(me.name)}${R.joined?'':' · host'}</span></div>`+(lobby&&R.joined?`<p class="mut">Joined as a player. In the real game only the host sees Start; here you can start it yourself.</p>`:'');
+  if(fin){
+    const f=rank(),wb=R.players[f[0].id],un=wb.board.filter(n=>!c.includes(n)),md=['','🥇','🥈','🥉'],top=f.slice(0,3);
+    const order=top.length===3?[top[1],top[0],top[2]]:top.length===2?[top[1],top[0]]:top;
+    h+=`<div class="win">🎉 ${esc(R.winners.join(' & '))} ${R.winners.length>1?'win':'wins'}!</div><div class="card"><div class="mut" style="text-align:center">🏆 Final standings</div><div class="pod">`+
+      order.map(p=>`<div class="pd r${Math.min(p.rank,3)}"><div class="tr">${md[Math.min(p.rank,3)]}</div><div class="nm">${esc(p.name)}</div><div class="mut">${p.lines} line${p.lines==1?'':'s'}</div></div>`).join('')+`</div>`+
+      f.slice(3).map(p=>`<div class="pl"><span>${p.rank}. ${esc(p.name)}</span><span class="mut">${p.lines} lines</span></div>`).join('')+
+      `<p class="mut" style="margin:12px 0 6px;text-align:center"><b>${esc(wb.name)}</b>’s winning board: <b>${un.length}</b> number${un.length==1?' was':'s were'} never picked</p><div class="grid">`+
+      wb.board.map(n=>`<div class="cell ${c.includes(n)?'m':'u'}">${n}</div>`).join('')+`</div><p class="mut" style="margin:0;text-align:center">Not picked: ${un.length?un.join(', '):'none'}</p></div>`;
+  }
+  if(!lobby){
+    if(!fin)h+=`<div class="${myTurn?'win':'card'}" style="text-align:center;font-weight:700">${myTurn?'Your turn! Tap a number on your board':esc(R.players[R.turn].name)+' is picking…'}</div>`;
+    h+=`<div class="card"><div class="mut" style="text-align:center">Last number called</div><div class="big">${c.length?c[c.length-1]:'–'}</div><div class="chips">${c.map(n=>`<span class="chip">${n}</span>`).join('')}</div></div>`;
+  }
+  h+=`<div class="card"><div class="bar" style="margin:0"><b>Your board</b><span class="mut">${lobby?'Tap two squares to swap':done(me.board,c).length+' / '+R.need+' line'+(R.need>1?'s':'')}</span></div><div class="grid">`+
+    me.board.map((n,i)=>`<div class="cell ${lobby||(myTurn&&!c.includes(n))?'t':''} ${c.includes(n)?'m':''} ${wc.has(i)?'w':''} ${sel===i?'s':''}" data-a="cell" data-i="${i}">${n}</div>`).join('')+`</div>`;
+  if(lobby)h+=`<button data-a="shuffle" style="width:100%">🔀 Shuffle my board</button><p class="mut" style="margin:8px 0 0">Boards lock when you press Start.</p>`;
+  h+=`</div>`;
+  if(lobby)h+=`<div class="card"><label class="mut">Lines needed to win<select id="need"><option value="1" ${R.need==1?'selected':''}>1 line</option><option value="5" ${R.need==5?'selected':''}>5 lines (classic BINGO)</option></select></label><button class="p" data-a="start" style="width:100%">Start game</button></div>`;
+  if(fin)h+=`<button class="p" data-a="again" style="width:100%;margin-bottom:12px">Play again</button>`;
+  h+=`<div class="card"><b>Players (4/10)</b>`+R.players.map(p=>`<div class="pl"><span>${p.id?'🤖 ':''}${esc(p.name)}${p.id===0?' 👑 (you)':''}${R.status==='playing'&&p.id===R.turn?' ▶':''}</span><span class="mut">${lobby?'':done(p.board,c).length+' lines'}</span></div>`).join('')+`</div>`;
+  document.getElementById('game').innerHTML=h;
+  if(R.status==='playing'&&R.turn!==0)timer=setTimeout(()=>{
+    const p=R.players[R.turn],open=p.board.filter(n=>!R.called.includes(n));
+    pick(R.turn,open[Math.floor(Math.random()*open.length)]);
+  },1000);
+}
+document.getElementById('game').addEventListener('change',e=>{if(e.target.id==='need')R.need=+e.target.value});
+document.getElementById('game').addEventListener('click',e=>{
+  const el=e.target.closest('[data-a]');if(!el)return;
+  const a=el.dataset.a,i=+el.dataset.i,me=R.players[0];
+  if(a==='cell'&&R.status==='lobby'){
+    if(sel===null)sel=i;else{if(sel!==i)[me.board[sel],me.board[i]]=[me.board[i],me.board[sel]];sel=null}
+    render();
+  }else if(a==='cell'&&R.status==='playing'&&R.turn===0){
+    const n=me.board[i];if(!R.called.includes(n))pick(0,n);
+  }else if(a==='shuffle'){sel=null;me.board=shuffle();render()}
+  else if(a==='start'){R.status='playing';R.turn=0;R.called=[];R.winners=[];render()}
+  else if(a==='again'){const need=R.need,nm=me.name,j=R.joined;fresh();R.need=need;R.players[0].name=nm;R.joined=j;render()}
+});
+let code='';
+const CH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function enter(c,joined){code=c;fresh();R.players[0].name=document.getElementById('nm').value.trim()||'You';R.joined=joined;document.getElementById('home').hidden=true;document.getElementById('game').hidden=false;render()}
+document.getElementById('mk').onclick=()=>enter(Array.from({length:5},()=>CH[Math.floor(Math.random()*CH.length)]).join(''),false);
+document.getElementById('jn').onclick=()=>{const c=document.getElementById('cd').value.trim().toUpperCase();if(c.length!==5){document.getElementById('err').textContent='Enter the 5-letter room code.';return}enter(c,true)};
+fresh();
+</script>
+</body>
+</html>
